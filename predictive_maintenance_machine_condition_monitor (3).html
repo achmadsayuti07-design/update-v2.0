@@ -1,0 +1,1936 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PdM Monitor">
+    <title>Predictive Maintenance & Machine Condition Monitor</title>
+    <!-- Dynamic PWA Manifest & App Icon -->
+    <link id="pwaManifestLink" rel="manifest">
+    <link id="appleTouchIconLink" rel="apple-touch-icon">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for Interactive Visualizations -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS for Excel (.xlsx/.csv) Import & Export -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- PapaParse for Robust RFC-4180 CSV Parsing (handles quoted commas & multiline cells) -->
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e32',
+                            900: '#0f172a',
+                            950: '#080d1a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for industrial dashboard look */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        .pulse-critical {
+            animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse-ring {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.45); }
+            50% { box-shadow: 0 0 0 8px rgba(244, 63, 94, 0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-cyan-500 selection:text-slate-950 min-h-screen flex flex-col">
+
+    <!-- Top Navigation & Control Header -->
+    <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-4 py-3 sm:px-6">
+        <div class="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <!-- Brand & Live Sync Status -->
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">PREDICTIVE MAINTENANCE & MACHINE MONITOR</h1>
+                            <span id="liveStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                <span id="liveStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                                <span id="liveStatusText">SINKRONISASI GOOGLE SHEETS...</span>
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-0.5">Sumber Live: <span class="font-mono text-cyan-400">Google Sheets CSV (gid=959066435)</span> • <span id="lastSyncInfo" class="font-mono text-slate-300">Menghubungkan...</span></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Toolbar -->
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Install PWA App Button (Shown when supported on HTTPS) -->
+                <button onclick="triggerPwaInstall()" id="btnInstallPwa" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-lg shadow-cyan-500/25 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                    </svg>
+                    <span>Install App</span>
+                </button>
+
+                <!-- Upload Excel Button -->
+                <label for="excelUploadInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition shadow-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                    </svg>
+                    <span>Import Excel (.xlsx)</span>
+                    <input type="file" id="excelUploadInput" accept=".xlsx,.xls,.csv" class="hidden">
+                </label>
+
+                <!-- Auto-Sync Google Sheets Modal Trigger -->
+                <button onclick="openSyncModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition shadow-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span>Auto-Sync Cloud</span>
+                </button>
+
+                <!-- Manual Sync Now Trigger -->
+                <button onclick="manualSyncNow()" id="btnManualSync" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition shadow-sm" title="Tarik data terbaru dari Google Sheets sekarang">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/>
+                    </svg>
+                    <span>Sync Sekarang</span>
+                </button>
+
+                <!-- Export Excel -->
+                <button onclick="exportToExcel()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Download Excel Terbaru">
+                    <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
+                    <span class="hidden sm:inline">Export</span>
+                </button>
+
+                <!-- Share WA -->
+                <button onclick="shareSummary()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition" title="Salin Ringkasan Laporan">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+                    </svg>
+                    <span class="hidden sm:inline">Salin Laporan</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notification Toast Banner -->
+    <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-sm bg-slate-800 border border-cyan-500/50 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all">
+        <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0"></div>
+        <p id="toastMessage" class="text-xs font-medium text-slate-100"></p>
+    </div>
+
+    <!-- Main Dashboard Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 sm:px-6 space-y-6">
+
+        <!-- Interactive Filter Bar -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <div>
+                    <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Jalur Operasional</label>
+                    <select id="filterLine" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">Semua Jalur Operasional</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Kategori Problem</label>
+                    <select id="filterCategory" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">Semua Kategori</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Tingkat Urgency</label>
+                    <select id="filterUrgency" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">Semua Urgency</option>
+                        <option value="High">High (Prioritas Tinggi)</option>
+                        <option value="Medium">Medium (Sedang)</option>
+                        <option value="Low">Low (Rendah)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Status Tindakan</label>
+                    <select id="filterStatus" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">Semua Status</option>
+                        <option value="Waiting time">Waiting time</option>
+                        <option value="Waiting Part">Waiting Part</option>
+                        <option value="Info atasan">Info atasan</option>
+                        <option value="Done">Done / Closed</option>
+                    </select>
+                </div>
+                <div class="flex gap-2">
+                    <div class="flex-1">
+                        <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Cari Mesin / Problem</label>
+                        <input type="text" id="filterSearch" oninput="applyFilters()" placeholder="Op 10, Noise, Bocor..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500">
+                    </div>
+                    <button onclick="resetFilters()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 self-end" title="Reset Filter">
+                        Reset
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- KPI Summary Cards -->
+        <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-md">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-slate-400">Total Temuan</span>
+                    <span class="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                    </span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiTotal" class="text-2xl sm:text-3xl font-extrabold font-mono text-white">11</span>
+                    <span class="text-xs text-slate-400">abnormalitas</span>
+                </div>
+            </div>
+
+            <div class="bg-slate-900 border border-rose-500/30 rounded-2xl p-4 shadow-md">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-rose-300">Urgency: High</span>
+                    <span class="p-1.5 rounded-lg bg-rose-500/15 text-rose-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    </span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiHigh" class="text-2xl sm:text-3xl font-extrabold font-mono text-rose-400">7</span>
+                    <span id="kpiHighPct" class="text-xs text-rose-300/80">63.6%</span>
+                </div>
+            </div>
+
+            <div class="bg-slate-900 border border-amber-500/30 rounded-2xl p-4 shadow-md">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-amber-300">Waiting Time</span>
+                    <span class="p-1.5 rounded-lg bg-amber-500/15 text-amber-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiWaitingTime" class="text-2xl sm:text-3xl font-extrabold font-mono text-amber-400">5</span>
+                    <span class="text-xs text-slate-400">siap eksekusi</span>
+                </div>
+            </div>
+
+            <div class="bg-slate-900 border border-purple-500/30 rounded-2xl p-4 shadow-md">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-purple-300">Waiting Part</span>
+                    <span class="p-1.5 rounded-lg bg-purple-500/15 text-purple-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                    </span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiWaitingPart" class="text-2xl sm:text-3xl font-extrabold font-mono text-purple-400">4</span>
+                    <span class="text-xs text-slate-400">tunggu part</span>
+                </div>
+            </div>
+
+            <div class="col-span-2 lg:col-span-1 bg-slate-900 border border-emerald-500/30 rounded-2xl p-4 shadow-md">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-emerald-300">Completion Rate</span>
+                    <span class="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="kpiDonePct" class="text-2xl sm:text-3xl font-extrabold font-mono text-emerald-400">0%</span>
+                    <span id="kpiDoneCount" class="text-xs text-slate-400">(0 / 11 Done)</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Predictive Early Warning Alert Banner -->
+        <section id="predictiveAlertSection" class="bg-gradient-to-r from-rose-950/90 via-slate-900 to-slate-900 border border-rose-500/50 rounded-2xl p-4 sm:p-5 shadow-xl pulse-critical">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 shrink-0 mt-0.5">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-rose-500 text-white">PREDICTIVE CRITICAL ALERT</span>
+                            <h2 id="topRiskTitle" class="text-sm sm:text-base font-bold text-white">Mesin Kritis Terdeteksi: CYB KR — Op 10 (Risk Score: 96/100)</h2>
+                        </div>
+                        <p id="topRiskDesc" class="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                            Terdeteksi 4 anomali bersamaan pada <strong class="text-rose-300">CYB KR Op 10</strong> (Y-Axis Noise, Magazine Advance Noise, Spindle Coolant Leak, & Tekanan Coolant turun ke 1.4 MPa dari std 1.8 MPa). Segera eksekusi saat window time untuk mencegah breakdown total.
+                        </p>
+                    </div>
+                </div>
+                <button onclick="filterByTopRisk()" class="shrink-0 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold shadow-lg shadow-rose-500/25 transition">
+                    Fokus Mesin Kritis &rarr;
+                </button>
+            </div>
+        </section>
+
+        <!-- INTERACTIVE CHARTS GRID (4 Dynamic Charts) -->
+        <section class="space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                        <span class="w-2 h-5 rounded-full bg-cyan-400"></span>
+                        Analitik & Grafik Kondisi Mesin (Real-Time)
+                    </h2>
+                    <p class="text-xs text-slate-400">Grafik otomatis diperbarui saat filter diubah, input temuan baru, atau upload file Excel baru.</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+                <!-- Chart 1: Temuan per Jalur Operasional (Stacked Bar) -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-white">1. Distribusi Temuan per Jalur Operasional</h3>
+                            <p class="text-[11px] text-slate-400">Berdasarkan Tingkat Urgency (High, Medium, Low)</p>
+                        </div>
+                        <span class="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-mono text-cyan-400">Stacked Bar</span>
+                    </div>
+                    <div class="relative w-full h-64 sm:h-72">
+                        <canvas id="chartLineUrgency"></canvas>
+                    </div>
+                </div>
+
+                <!-- Chart 2: Kategori Problem Mesin (Doughnut) -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-white">2. Proporsi Kategori Problem (Failure Mode)</h3>
+                            <p class="text-[11px] text-slate-400">Identifikasi sistem mesin paling sering mengalami gejala</p>
+                        </div>
+                        <span class="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-mono text-emerald-400">Doughnut</span>
+                    </div>
+                    <div class="relative w-full h-64 sm:h-72">
+                        <canvas id="chartCategory"></canvas>
+                    </div>
+                </div>
+
+                <!-- Chart 3: Tren Temuan Harian & Akumulasi (Line + Bar Combo) -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-white">3. Tren Temuan Daily Check & Akumulasi</h3>
+                            <p class="text-[11px] text-slate-400">Lonjakan temuan harian vs kumulatif temuan terbuka</p>
+                        </div>
+                        <span class="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-mono text-amber-400">Trend Combo</span>
+                    </div>
+                    <div class="relative w-full h-64 sm:h-72">
+                        <canvas id="chartTimeline"></canvas>
+                    </div>
+                </div>
+
+                <!-- Chart 4: Status Tindakan & Ketersediaan Sparepart -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-white">4. Status Penyelesaian & Kesiapan Sparepart</h3>
+                            <p class="text-[11px] text-slate-400">Korelasi status eksekusi dengan ketersediaan part</p>
+                        </div>
+                        <span class="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-mono text-purple-400">Grouped Bar</span>
+                    </div>
+                    <div class="relative w-full h-64 sm:h-72">
+                        <canvas id="chartStatusPart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Predictive Machine Health Matrix (Per Mesin / Op) -->
+        <section class="space-y-3">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                        <span class="w-2 h-5 rounded-full bg-rose-500"></span>
+                        Matriks Kesehatan & Skor Risiko Prediktif per Mesin
+                    </h2>
+                    <p class="text-xs text-slate-400">Pemetaan otomatis tingkat kesehatan setiap unit mesin berdasarkan jumlah & tingkat keparahan gejala.</p>
+                </div>
+            </div>
+            <div id="machineHealthGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <!-- Machine cards dynamically injected via JS -->
+            </div>
+        </section>
+
+        <!-- Detailed Finding Problem Table -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-white">Log Detail Temuan & Countermeasure (`FINDING PROBLEM`)</h2>
+                    <p class="text-xs text-slate-400">Klik tombol <span class="text-cyan-400 font-semibold">Update</span> pada baris mesin untuk memperbarui Status, Ketersediaan Part, atau Countermeasure.</p>
+                </div>
+                <span id="tableCountBadge" class="text-xs font-mono bg-slate-800 text-slate-300 px-3 py-1.5 rounded-xl border border-slate-700 self-start sm:self-auto">
+                    Menampilkan 11 dari 11 data
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-950/80 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            <th class="py-3.5 px-4">Tgl Check & PIC</th>
+                            <th class="py-3.5 px-4">Jalur & Mesin/Op</th>
+                            <th class="py-3.5 px-4">Kategori & Temuan Problem</th>
+                            <th class="py-3.5 px-4">Urgency</th>
+                            <th class="py-3.5 px-4">Ketersediaan Part</th>
+                            <th class="py-3.5 px-4">Status</th>
+                            <th class="py-3.5 px-4">Countermeasure & Bukti</th>
+                            <th class="py-3.5 px-4 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="findingsTableBody" class="divide-y divide-slate-800/80 text-xs">
+                        <!-- Rows dynamically injected via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 border-t border-slate-800 py-4 px-6 text-center text-xs text-slate-500">
+        Predictive Maintenance & Machine Condition Monitoring System • Sinkronisasi Otomatis Excel & Google Sheets
+    </footer>
+
+    <!-- MODAL 1: Add / Edit Finding & Countermeasure -->
+    <div id="findingModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <h3 id="modalTitle" class="text-base font-bold text-white">Input Temuan Daily Check Baru</h3>
+                <button onclick="closeFindingModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form id="findingForm" onsubmit="saveFinding(event)" class="space-y-3.5 mt-4 text-xs">
+                <input type="hidden" id="editIndex" value="-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-400 font-semibold mb-1">Tanggal Daily Check</label>
+                        <input type="date" id="formDate" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 font-semibold mb-1">Man Power (PIC)</label>
+                        <input type="text" id="formManPower" required placeholder="Contoh: ACHMAD SAYUTI" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white uppercase focus:border-cyan-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-400 font-semibold mb-1">Jalur Operasional</label>
+                        <input type="text" id="formLine" required list="lineSuggestions" placeholder="Pilih atau ketik jalur..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white uppercase focus:border-cyan-500 focus:outline-none">
+                        <datalist id="lineSuggestions"></datalist>
+                        <div id="lineQuickPills" class="flex flex-wrap gap-1.5 mt-2"></div>
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 font-semibold mb-1">Mesin / Op</label>
+                        <input type="text" id="formMachine" required placeholder="Contoh: Op 10" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-400 font-semibold mb-1">Kategori Problem</label>
+                        <select id="formCategory" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none">
+                            <option value="Axis Movement Transmisi">Axis Movement Transmisi</option>
+                            <option value="Coolant System">Coolant System</option>
+                            <option value="Mechanical">Mechanical</option>
+                            <option value="Hydraulik">Hydraulik</option>
+                            <option value="Electrical">Electrical</option>
+                            <option value="Electrical,Panel,Control">Electrical,Panel,Control</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 font-semibold mb-1">Tingkat Urgency</label>
+                        <select id="formUrgency" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none">
+                            <option value="High">High</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Low">Low</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-slate-400 font-semibold mb-1">Temuan Problem</label>
+                    <textarea id="formProblem" rows="2" required placeholder="Deskripsi detail gejala / abnormalitas mesin..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none"></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-400 font-semibold mb-1">Ketersediaan Part</label>
+                        <select id="formPart" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none">
+                            <option value="Ready">Ready</option>
+                            <option value="Not Ready">Not Ready</option>
+                            <option value="Tidak tau">Tidak tau</option>
+                            <option value="-">-</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 font-semibold mb-1">Status Tindakan</label>
+                        <select id="formStatus" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none">
+                            <option value="Waiting time">Waiting time</option>
+                            <option value="Waiting Part">Waiting Part</option>
+                            <option value="Info atasan">Info atasan</option>
+                            <option value="Done">Done</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-slate-400 font-semibold mb-1">Countermeasure / Tindakan Perbaikan</label>
+                    <textarea id="formCountermeasure" rows="2" placeholder="Isi rencana atau hasil perbaikan (misal: Penggantian bearing / adjust pressure)..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-3 border-t border-slate-800">
+                    <button type="button" onclick="closeFindingModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold">Simpan & Update Grafik</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Auto-Sync Google Sheets / Live Data Config -->
+    <div id="syncModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <h3 class="text-base font-bold text-white">Konfigurasi Auto-Sync Google Sheets / Excel</h3>
+                <button onclick="closeSyncModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="space-y-4 mt-4 text-xs text-slate-300">
+                <p class="leading-relaxed text-slate-400">
+                    Agar grafik dan tabel selalu ter-update otomatis setiap kali ada input baru dari <strong class="text-white">Google Form / Daily Check</strong>:
+                </p>
+                <ol class="list-decimal list-inside space-y-1 text-slate-300 bg-slate-950 p-3 rounded-xl border border-slate-800">
+                    <li>Buka file <span class="text-cyan-400 font-mono">DATA DAILY CHECK MACHINE</span> di Google Sheets.</li>
+                    <li>Pilih menu <strong>File &rarr; Share &rarr; Publish to web</strong>.</li>
+                    <li>Pilih sheet <strong>FINDING PROBLEM</strong> dan format <strong>Comma-separated values (.csv)</strong>.</li>
+                    <li>Salin link CSV tersebut dan tempel di bawah ini:</li>
+                </ol>
+
+                <div>
+                    <label class="block text-slate-400 font-semibold mb-1">URL Published CSV Google Sheets</label>
+                    <div class="flex gap-2">
+                        <input type="url" id="googleSheetCsvUrl" value="https://docs.google.com/spreadsheets/d/e/2PACX-1vQcDecoqHM57HLeWKTjrJw4It3AuGBg3jWJ5xklhmVW2cdLnq1ACOKEI9wx5Rgo-zmTgA5xydHXgp-s/pub?gid=959066435&single=true&output=csv" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-emerald-500 focus:outline-none">
+                        <a id="directCsvOpenLink" href="https://docs.google.com/spreadsheets/d/e/2PACX-1vQcDecoqHM57HLeWKTjrJw4It3AuGBg3jWJ5xklhmVW2cdLnq1ACOKEI9wx5Rgo-zmTgA5xydHXgp-s/pub?gid=959066435&single=true&output=csv" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-semibold whitespace-nowrap flex items-center">
+                            Buka CSV
+                        </a>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-slate-400 font-semibold mb-1">URL Google Apps Script Web App (`.../exec` - Opsional untuk Write-Back ke Sheet)</label>
+                    <input type="url" id="googleAppsScriptUrl" placeholder="https://script.google.com/macros/s/.../exec" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none">
+                </div>
+
+                <div id="syncDiagnosticBox" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] font-mono text-slate-300"></div>
+
+                <div>
+                    <label class="block text-slate-400 font-semibold mb-1">Interval Auto-Refresh</label>
+                    <select id="syncIntervalSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:border-emerald-500 focus:outline-none">
+                        <option value="0">Manual Sync Saja</option>
+                        <option value="15000">Setiap 15 Detik (Real-Time Shop Floor)</option>
+                        <option value="30000" selected>Setiap 30 Detik</option>
+                        <option value="60000">Setiap 1 Menit</option>
+                    </select>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800">
+                    <button type="button" onclick="resetToDefaultData()" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-semibold">
+                        Reset ke Data Awal (11 Baris)
+                    </button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeSyncModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Tutup</button>
+                        <button type="button" onclick="saveAndStartSync()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold">Aktifkan Sync</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================================
+        // 1. INITIAL DATASET, DEFAULT CLOUD CSV URL & MASTER LINE SUGGESTIONS
+        // ============================================================================
+        const DEFAULT_GSHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQcDecoqHM57HLeWKTjrJw4It3AuGBg3jWJ5xklhmVW2cdLnq1ACOKEI9wx5Rgo-zmTgA5xydHXgp-s/pub?gid=959066435&single=true&output=csv";
+
+        const lineSuggestions = [
+            'CRSH WA',
+            'CRSH KR',
+            'CYB KR',
+            'BPL D05E',
+            'OIL PAN D40',
+            'CYH WA',
+            'CYB WA',
+            'CYH 3SZ',
+            'CCH 3SZ',
+            'CCH D05E',
+            'CYH KR',
+            'TCC KR'
+        ];
+// ... existing code ... -->
+        // ============================================================================
+        // 2. INITIALIZATION & STORAGE MANAGEMENT
+        // ============================================================================
+        let deferredInstallPrompt = null;
+
+        function renderLineSuggestionsUI() {
+            const datalist = document.getElementById('lineSuggestions');
+            const pillsContainer = document.getElementById('lineQuickPills');
+            if (datalist) {
+                datalist.innerHTML = lineSuggestions
+                    .map(line => `<option value="${escapeHtml(line)}">`)
+                    .join('');
+            }
+            if (pillsContainer) {
+                pillsContainer.innerHTML = lineSuggestions
+                    .map(line => `
+                        <button type="button" onclick="selectQuickLine('${escapeHtml(line)}')"
+                            class="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-slate-800 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 border border-slate-700 hover:border-cyan-500/40 transition">
+                            ${escapeHtml(line)}
+                        </button>
+                    `).join('');
+            }
+        }
+
+        function selectQuickLine(line) {
+            const input = document.getElementById('formLine');
+            if (input) {
+                input.value = line;
+                input.focus();
+            }
+        }
+
+        function setupPwaSupport() {
+            try {
+                const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="#0f172a"/><rect x="36" y="36" width="440" height="440" rx="88" fill="url(#g)" fill-opacity="0.16" stroke="#22d3ee" stroke-width="14"/><path d="M136 336V236M216 336V176M296 336V256M376 336V146" stroke="#22d3ee" stroke-width="34" stroke-linecap="round"/><circle cx="376" cy="146" r="22" fill="#f43f5e"/></svg>`;
+                const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+                const appleIcon = document.getElementById('appleTouchIconLink');
+                if (appleIcon) appleIcon.href = iconUrl;
+
+                const manifest = {
+                    name: 'Predictive Maintenance & Machine Monitor',
+                    short_name: 'PdM Monitor',
+                    description: 'Monitoring kondisi mesin & predictive maintenance shop-floor',
+                    start_url: window.location.href,
+                    display: 'standalone',
+                    background_color: '#080d1a',
+                    theme_color: '#0f172a',
+                    icons: [
+                        { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                        { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                    ]
+                };
+                const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+                const manifestLink = document.getElementById('pwaManifestLink');
+                if (manifestLink) manifestLink.href = URL.createObjectURL(manifestBlob);
+
+                window.addEventListener('beforeinstallprompt', (e) => {
+                    e.preventDefault();
+                    deferredInstallPrompt = e;
+                    const btn = document.getElementById('btnInstallPwa');
+                    if (btn) btn.classList.remove('hidden');
+                });
+
+                window.addEventListener('appinstalled', () => {
+                    deferredInstallPrompt = null;
+                    const btn = document.getElementById('btnInstallPwa');
+                    if (btn) btn.classList.add('hidden');
+                    showToast('Aplikasi berhasil di-install ke perangkat Anda!');
+                });
+            } catch (err) {
+                console.warn('PWA setup skipped:', err);
+            }
+        }
+
+        async function triggerPwaInstall() {
+            if (!deferredInstallPrompt) {
+                showToast('Gunakan menu browser (⋮) lalu pilih "Add to Home Screen" / "Install App".');
+                return;
+            }
+            deferredInstallPrompt.prompt();
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice && choice.outcome === 'accepted') {
+                deferredInstallPrompt = null;
+                const btn = document.getElementById('btnInstallPwa');
+                if (btn) btn.classList.add('hidden');
+            }
+        }
+
+        const DEFAULT_DATA = [
+            {
+                Timestamp: "2026-10-08 03:55:00",
+                "Man Power": "ACHMAD SAYUTI",
+                "Tanggal daily check": "2026-10-08",
+                "Jalur operasioanal": "CRSH WA",
+                "Kategori Problem": "Hydraulik",
+                "Temuan Problem": "Hydraulic bocor area shaft chuck",
+                "Tingkat Urgency": "High",
+                "Mesin / Op": "Op 50A",
+                "Ketersediaan Part": "Not Ready",
+                Status: "Waiting Part",
+                "Silahkan upload foto actual problem": "Screenshot_20261003_210646 - achmad sayuti.jpg",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-10-08 04:01:10",
+                "Man Power": "ACHMAD SAYUTI",
+                "Tanggal daily check": "2026-10-08",
+                "Jalur operasioanal": "CRSH KR",
+                "Kategori Problem": "Mechanical",
+                "Temuan Problem": "Motor magazine Noise",
+                "Tingkat Urgency": "High",
+                "Mesin / Op": "Op 80C",
+                "Ketersediaan Part": "Ready",
+                Status: "Waiting time",
+                "Silahkan upload foto actual problem": "",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-10-08 04:12:33",
+                "Man Power": "AGUS RIYANTO",
+                "Tanggal daily check": "2026-10-07",
+                "Jalur operasioanal": "CYB KR",
+                "Kategori Problem": "Mechanical",
+                "Temuan Problem": "Lm guide z axis noise",
+                "Tingkat Urgency": "Medium",
+                "Mesin / Op": "Op 30",
+                "Ketersediaan Part": "Not Ready",
+                Status: "Waiting Part",
+                "Silahkan upload foto actual problem": "",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-10-09 23:53:18",
+                "Man Power": "ACHMAD SAYUTI",
+                "Tanggal daily check": "2026-10-09",
+                "Jalur operasioanal": "BPL D05E",
+                "Kategori Problem": "Electrical",
+                "Temuan Problem": "Apiste mati",
+                "Tingkat Urgency": "Medium",
+                "Mesin / Op": "Op 10",
+                "Ketersediaan Part": "Tidak tau",
+                Status: "Waiting Part",
+                "Silahkan upload foto actual problem": "",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-10-10 01:35:46",
+                "Man Power": "ACHMAD SAYUTI",
+                "Tanggal daily check": "2026-10-10",
+                "Jalur operasioanal": "OIL PAN D40",
+                "Kategori Problem": "Axis Movement Transmisi",
+                "Temuan Problem": "Lm guide z axis noise",
+                "Tingkat Urgency": "High",
+                "Mesin / Op": "Op 20",
+                "Ketersediaan Part": "Not Ready",
+                Status: "Waiting Part",
+                "Silahkan upload foto actual problem": "",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-11-19 05:46:35",
+                "Man Power": "ANDRE SETIAWAN",
+                "Tanggal daily check": "2026-11-18",
+                "Jalur operasioanal": "CYH WA",
+                "Kategori Problem": "Axis Movement Transmisi",
+                "Temuan Problem": "Magazine advance noise",
+                "Tingkat Urgency": "High",
+                "Mesin / Op": "OP 60A",
+                "Ketersediaan Part": "Tidak tau",
+                Status: "Waiting time",
+                "Silahkan upload foto actual problem": "",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-11-19 06:01:23",
+                "Man Power": "ARIEF BUDI UTOMO",
+                "Tanggal daily check": "2026-11-18",
+                "Jalur operasioanal": "CRSH KR",
+                "Kategori Problem": "Electrical,Panel,Control",
+                "Temuan Problem": "Control panel abnormal (alarm E8)",
+                "Tingkat Urgency": "Medium",
+                "Mesin / Op": "OP 110",
+                "Ketersediaan Part": "Not Ready",
+                Status: "Info atasan",
+                "Silahkan upload foto actual problem": "",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-12-01 23:03:43",
+                "Man Power": "ACHMAD SAYUTI",
+                "Tanggal daily check": "2026-12-01",
+                "Jalur operasioanal": "CYB KR",
+                "Kategori Problem": "Coolant System",
+                "Temuan Problem": "Pressure coolant high press dibawah standart. Std 1.8 MPa actual 1.4 MPa",
+                "Tingkat Urgency": "Low",
+                "Mesin / Op": "Op 10",
+                "Ketersediaan Part": "Tidak tau",
+                Status: "Info atasan",
+                "Silahkan upload foto actual problem": "https://drive.google.com/open?id=1UmqQo2FnZJn7Ijk2CSneVuB_8wLAiiKC",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-12-01 23:08:53",
+                "Man Power": "ACHMAD SAYUTI",
+                "Tanggal daily check": "2026-12-01",
+                "Jalur operasioanal": "CYB KR",
+                "Kategori Problem": "Axis Movement Transmisi",
+                "Temuan Problem": "Pergerakan Y axis Noise",
+                "Tingkat Urgency": "High",
+                "Mesin / Op": "Op 10",
+                "Ketersediaan Part": "Tidak tau",
+                Status: "Waiting time",
+                "Silahkan upload foto actual problem": "",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-12-01 23:11:10",
+                "Man Power": "ACHMAD SAYUTI",
+                "Tanggal daily check": "2026-12-01",
+                "Jalur operasioanal": "CYB KR",
+                "Kategori Problem": "Axis Movement Transmisi",
+                "Temuan Problem": "Magazine Advance pergerakan noise",
+                "Tingkat Urgency": "High",
+                "Mesin / Op": "Op 10",
+                "Ketersediaan Part": "Tidak tau",
+                Status: "Waiting time",
+                "Silahkan upload foto actual problem": "",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            },
+            {
+                Timestamp: "2026-12-01 23:14:48",
+                "Man Power": "ACHMAD SAYUTI",
+                "Tanggal daily check": "2026-12-01",
+                "Jalur operasioanal": "CYB KR",
+                "Kategori Problem": "Coolant System",
+                "Temuan Problem": "Spindle coolant bocor pada area kopling spindle",
+                "Tingkat Urgency": "High",
+                "Mesin / Op": "Op 10",
+                "Ketersediaan Part": "-",
+                Status: "Waiting time",
+                "Silahkan upload foto actual problem": "",
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: ""
+            }
+        ];
+
+        const STORAGE_KEY_DATA = 'pdm_findings_v2';
+        const STORAGE_KEY_SYNC_URL = 'pdm_gsheet_csv_url_v2';
+        const STORAGE_KEY_APPS_SCRIPT_URL = 'pdm_gsheet_apps_script_url_v2';
+        const STORAGE_KEY_SYNC_INTERVAL = 'pdm_gsheet_sync_interval_v2';
+
+        let allFindings = [];
+        let filteredFindings = [];
+        let topRiskTarget = { line: 'CYB KR', machine: 'Op 10' };
+        let syncTimerId = null;
+        let isLocalExcelOverride = false;
+
+        let chartLineUrgencyInstance = null;
+        let chartCategoryInstance = null;
+        let chartTimelineInstance = null;
+        let chartStatusPartInstance = null;
+
+        // ============================================================================
+        // 3. DATA NORMALIZATION & DATE PARSING (INDONESIAN DD-MM-YYYY SAFE)
+        // ============================================================================
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function normalizeUrgency(val) {
+            const clean = String(val || '').trim().toLowerCase();
+            if (clean === 'high' || clean === 'hight' || clean === 'critical' || clean === 'tinggi') return 'High';
+            if (clean === 'medium' || clean === 'sedang') return 'Medium';
+            if (clean === 'low' || clean === 'rendah') return 'Low';
+            return 'Medium';
+        }
+
+        function formatExcelDate(rawVal) {
+            if (rawVal === null || rawVal === undefined || rawVal === '') return '';
+
+            // Handle Excel numeric serial date without UTC timezone shift
+            if (typeof rawVal === 'number' && !isNaN(rawVal)) {
+                const utcDays = Math.floor(rawVal - 25569);
+                const d = new Date(utcDays * 86400 * 1000);
+                if (!isNaN(d.getTime())) {
+                    const yyyy = d.getUTCFullYear();
+                    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+                    const dd = String(d.getUTCDate()).padStart(2, '0');
+                    return `${yyyy}-${mm}-${dd}`;
+                }
+            }
+
+            if (rawVal instanceof Date && !isNaN(rawVal.getTime())) {
+                const yyyy = rawVal.getFullYear();
+                const mm = String(rawVal.getMonth() + 1).padStart(2, '0');
+                const dd = String(rawVal.getDate()).padStart(2, '0');
+                return `${yyyy}-${mm}-${dd}`;
+            }
+
+            const str = String(rawVal).trim();
+
+            // Match YYYY-MM-DD or YYYY/MM/DD (with optional time)
+            const isoMatch = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+            if (isoMatch) {
+                const yyyy = isoMatch[1];
+                const mm = isoMatch[2].padStart(2, '0');
+                const dd = isoMatch[3].padStart(2, '0');
+                return `${yyyy}-${mm}-${dd}`;
+            }
+
+            // Match Indonesian DD-MM-YYYY or DD/MM/YYYY (e.g., 01-12-2026 -> 2026-12-01)
+            const dmyMatch = str.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+            if (dmyMatch) {
+                const p1 = parseInt(dmyMatch[1], 10);
+                const p2 = parseInt(dmyMatch[2], 10);
+                const yyyy = dmyMatch[3];
+                // Default to DD-MM-YYYY unless second part > 12 (meaning MM-DD-YYYY)
+                let dd = p1;
+                let mm = p2;
+                if (p2 > 12 && p1 <= 12) {
+                    mm = p1;
+                    dd = p2;
+                }
+                return `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+            }
+
+            const parsed = new Date(str);
+            if (!isNaN(parsed.getTime())) {
+                const yyyy = parsed.getFullYear();
+                const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+                const dd = String(parsed.getDate()).padStart(2, '0');
+                return `${yyyy}-${mm}-${dd}`;
+            }
+
+            return str;
+        }
+
+        function getFlexibleColumnValue(row, aliases, allowPartial = true) {
+            if (!row || typeof row !== 'object') return '';
+            const keys = Object.keys(row);
+            // 1. Exact normalized match across all aliases first
+            for (const alias of aliases) {
+                const normAlias = alias.toLowerCase().replace(/[^a-z0-9]/g, '');
+                for (const key of keys) {
+                    const normKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+                    if (normKey === normAlias) {
+                        const val = row[key];
+                        return val !== null && val !== undefined ? String(val).trim() : '';
+                    }
+                }
+            }
+            // 2. Partial match only when explicitly enabled
+            if (allowPartial) {
+                for (const alias of aliases) {
+                    const normAlias = alias.toLowerCase().replace(/[^a-z0-9]/g, '');
+                    for (const key of keys) {
+                        const normKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+                        if (normKey.includes(normAlias) && normAlias.length >= 4) {
+                            const val = row[key];
+                            return val !== null && val !== undefined ? String(val).trim() : '';
+                        }
+                    }
+                }
+            }
+            return '';
+        }
+
+        // Ambil nilai berdasarkan indeks kolom huruf sheet (A=0 ... L=11)
+        function getColumnByLetter(row, colIndex) {
+            if (!row || typeof row !== 'object') return '';
+            const keys = Object.keys(row);
+            if (colIndex < 0 || colIndex >= keys.length) return '';
+            const val = row[keys[colIndex]];
+            return val !== null && val !== undefined ? String(val).trim() : '';
+        }
+
+        function mapRawRowsToFindings(rows) {
+            if (!Array.isArray(rows)) return [];
+            return rows
+                .map(row => {
+                    const line = getFlexibleColumnValue(row, ['Jalur operasioanal', 'Jalur operasional', 'Line', 'Jalur']);
+                    const problem = getFlexibleColumnValue(row, ['Temuan Problem', 'Problem', 'Temuan', 'Abnormalitas']);
+                    if (!line && !problem) return null;
+
+                    const rawDate = getFlexibleColumnValue(row, ['Tanggal daily check', 'Tanggal', 'Date']);
+                    const rawTs = getFlexibleColumnValue(row, ['Timestamp', 'Waktu']);
+                    const manPower = getFlexibleColumnValue(row, ['Man Power', 'ManPower', 'PIC', 'Nama', 'Operator']) || '-';
+                    const category = getFlexibleColumnValue(row, ['Kategori Problem', 'Kategori', 'Category']) || 'Mechanical';
+                    const urgency = normalizeUrgency(getFlexibleColumnValue(row, ['Tingkat Urgency', 'Urgency', 'Prioritas']));
+                    const machine = getFlexibleColumnValue(row, ['Mesin / Op', 'Mesin', 'Op', 'Machine']) || '-';
+                    const part = getFlexibleColumnValue(row, ['Ketersediaan Part', 'Sparepart', 'Part']) || '-';
+                    const status = getFlexibleColumnValue(row, ['Status', 'Status Tindakan'], false) || 'Waiting time';
+                    const photo = getFlexibleColumnValue(row, ['Silahkan upload foto actual problem', 'Foto', 'Photo', 'Evidence']);
+                    const validCheck = getFlexibleColumnValue(row, ['Apakah sudah terisi dengan benar ?', 'Validasi']) || 'Ya, Sudah';
+
+                    // Prioritaskan kolom L:L (indeks ke-11) pada sheet, lalu fallback ke nama header Countermeasure
+                    const colLValue = getColumnByLetter(row, 11);
+                    let countermeasure = colLValue || getFlexibleColumnValue(row, ['Countermeasure', 'Counter Measure', 'Tindakan Perbaikan', 'Action Plan'], false);
+                    // Guard against accidental urgency values (High/Medium/Low) leaking into Countermeasure
+                    if (['high', 'hight', 'medium', 'low'].includes(countermeasure.toLowerCase())) {
+                        countermeasure = '';
+                    }
+
+                    return {
+                        Timestamp: rawTs || formatExcelDate(rawDate),
+                        "Man Power": manPower,
+                        "Tanggal daily check": formatExcelDate(rawDate) || formatExcelDate(rawTs),
+                        "Jalur operasioanal": line || '-',
+                        "Kategori Problem": category,
+                        "Temuan Problem": problem || '-',
+                        "Tingkat Urgency": urgency,
+                        "Mesin / Op": machine,
+                        "Ketersediaan Part": part,
+                        Status: status,
+                        "Silahkan upload foto actual problem": photo,
+                        "Apakah sudah terisi dengan benar ?": validCheck,
+                        Countermeasure: countermeasure
+                    };
+                })
+                .filter(Boolean);
+        }
+
+        // ============================================================================
+        // 4. STORAGE, EXCEL IMPORT/EXPORT & GOOGLE SHEETS LIVE SYNC
+        // ============================================================================
+        function loadInitialData() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY_DATA);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        allFindings = parsed.map(item => ({
+                            ...item,
+                            "Tanggal daily check": formatExcelDate(item["Tanggal daily check"]),
+                            "Tingkat Urgency": normalizeUrgency(item["Tingkat Urgency"])
+                        }));
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('Gagal membaca localStorage:', e);
+            }
+            allFindings = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            saveDataToStorage();
+        }
+
+        function saveDataToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(allFindings));
+            } catch (e) {
+                console.warn('Gagal menyimpan ke localStorage:', e);
+            }
+        }
+
+        function setSyncBadgeState(state, text, subText) {
+            const badge = document.getElementById('liveStatusBadge');
+            const dot = document.getElementById('liveStatusDot');
+            const statusText = document.getElementById('liveStatusText');
+            const lastInfo = document.getElementById('lastSyncInfo');
+
+            if (statusText) statusText.textContent = text;
+            if (lastInfo && subText) lastInfo.textContent = subText;
+
+            if (!badge || !dot) return;
+            badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ';
+            dot.className = 'w-2 h-2 rounded-full ';
+
+            if (state === 'live') {
+                badge.className += 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+                dot.className += 'bg-emerald-400 animate-ping';
+            } else if (state === 'syncing') {
+                badge.className += 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+                dot.className += 'bg-cyan-400 animate-pulse';
+            } else if (state === 'local') {
+                badge.className += 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+                dot.className += 'bg-amber-400';
+            } else {
+                badge.className += 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+                dot.className += 'bg-rose-400';
+            }
+        }
+
+        function buildGvizJsonpUrl(csvUrl, callbackName) {
+            try {
+                const u = new URL(csvUrl);
+                const gid = u.searchParams.get('gid') || '0';
+                const pubMatch = u.pathname.match(/\/spreadsheets\/d\/e\/([^\/]+)/);
+                if (pubMatch) {
+                    return `https://docs.google.com/spreadsheets/d/e/${pubMatch[1]}/gviz/tq?gid=${encodeURIComponent(gid)}&tqx=out:json;responseHandler:${callbackName}&_t=${Date.now()}`;
+                }
+                const docMatch = u.pathname.match(/\/spreadsheets\/d\/([^\/]+)/);
+                if (docMatch) {
+                    return `https://docs.google.com/spreadsheets/d/${docMatch[1]}/gviz/tq?gid=${encodeURIComponent(gid)}&tqx=out:json;responseHandler:${callbackName}&_t=${Date.now()}`;
+                }
+            } catch (e) {
+                return null;
+            }
+            return null;
+        }
+
+        function fetchViaGvizJsonp(csvUrl, timeoutMs = 8000) {
+            return new Promise((resolve, reject) => {
+                const cbName = '__pdmGvizCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+                const gvizUrl = buildGvizJsonpUrl(csvUrl, cbName);
+                if (!gvizUrl) {
+                    reject(new Error('URL bukan format Google Sheets'));
+                    return;
+                }
+
+                const script = document.createElement('script');
+                let settled = false;
+
+                const cleanup = () => {
+                    if (script.parentNode) script.parentNode.removeChild(script);
+                    try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+                };
+
+                const timer = setTimeout(() => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    reject(new Error('Timeout JSONP Google Visualization'));
+                }, timeoutMs);
+
+                window[cbName] = (response) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    cleanup();
+
+                    try {
+                        if (!response || response.status === 'error' || !response.table) {
+                            reject(new Error('Respons gviz tidak valid'));
+                            return;
+                        }
+                        const cols = (response.table.cols || []).map(c => (c.label || c.id || '').trim());
+                        const rows = (response.table.rows || []).map(r => {
+                            const obj = {};
+                            (r.c || []).forEach((cell, idx) => {
+                                const header = cols[idx] || `Col_${idx}`;
+                                obj[header] = cell ? (cell.f !== undefined && cell.f !== null ? cell.f : cell.v) : '';
+                            });
+                            return obj;
+                        });
+                        resolve(rows);
+                    } catch (err) {
+                        reject(err);
+                    }
+                };
+
+                script.onerror = () => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    cleanup();
+                    reject(new Error('Gagal memuat skrip JSONP Google Sheets'));
+                };
+
+                script.src = gvizUrl;
+                document.head.appendChild(script);
+            });
+        }
+
+        async function fetchCsvWithFallback(csvUrl) {
+            // Tier 1: Google Visualization JSONP (bypasses CORS & attachment download in Chrome)
+            try {
+                const jsonpRows = await fetchViaGvizJsonp(csvUrl, 7000);
+                if (Array.isArray(jsonpRows) && jsonpRows.length > 0) {
+                    return { rows: jsonpRows, source: 'Google Sheets JSONP' };
+                }
+            } catch (e) {
+                console.info('Jalur JSONP dilewati:', e.message);
+            }
+
+            // Tier 2 & 3: Direct CSV fetch + CORS proxy fallback
+            const bustUrl = csvUrl + (csvUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
+            const candidates = [
+                { url: bustUrl, label: 'Direct CSV' },
+                { url: 'https://api.allorigins.win/raw?url=' + encodeURIComponent(bustUrl), label: 'AllOrigins Relay' },
+                { url: 'https://corsproxy.io/?' + encodeURIComponent(bustUrl), label: 'CorsProxy Relay' }
+            ];
+
+            for (const candidate of candidates) {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 7000);
+                try {
+                    const res = await fetch(candidate.url, { cache: 'no-store', signal: controller.signal });
+                    clearTimeout(timer);
+                    if (!res.ok) continue;
+                    const text = await res.text();
+                    if (!text || text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) continue;
+
+                    const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+                    if (parsed && Array.isArray(parsed.data) && parsed.data.length > 0) {
+                        return { rows: parsed.data, source: candidate.label };
+                    }
+                } catch (err) {
+                    clearTimeout(timer);
+                }
+            }
+
+            throw new Error('Semua jalur koneksi Google Sheets gagal (cek jaringan/CORS).');
+        }
+
+        async function syncFromGoogleSheets(silent = false) {
+            const urlInput = document.getElementById('googleSheetCsvUrl');
+            const csvUrl = (urlInput && urlInput.value.trim()) || localStorage.getItem(STORAGE_KEY_SYNC_URL) || DEFAULT_GSHEET_CSV_URL;
+            const diagBox = document.getElementById('syncDiagnosticBox');
+
+            if (!csvUrl) return;
+            setSyncBadgeState('syncing', 'MENYINKRONKAN...', 'Mengambil data terbaru...');
+
+            try {
+                const result = await fetchCsvWithFallback(csvUrl);
+                const mapped = mapRawRowsToFindings(result.rows);
+                if (mapped.length === 0) {
+                    throw new Error('Data terbaca kosong atau header kolom tidak cocok.');
+                }
+
+                allFindings = mapped;
+                isLocalExcelOverride = false;
+                saveDataToStorage();
+                refreshDashboard();
+
+                const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                setSyncBadgeState('live', 'LIVE SYNC ACTIVE', `Update ${nowTime} (${allFindings.length} baris • ${result.source})`);
+
+                if (diagBox) {
+                    diagBox.classList.remove('hidden');
+                    diagBox.textContent = `[OK] Terhubung via ${result.source} | ${allFindings.length} baris dimuat pada ${nowTime}`;
+                }
+                if (!silent) {
+                    showToast(`Sync berhasil! ${allFindings.length} data diperbarui dari Google Sheets.`);
+                }
+            } catch (err) {
+                const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                setSyncBadgeState('local', 'MODE DATA LOKAL', `Gagal sync (${nowTime}) • ${allFindings.length} baris tersimpan`);
+                if (diagBox) {
+                    diagBox.classList.remove('hidden');
+                    diagBox.textContent = `[INFO] ${err.message} — Menampilkan data lokal tersimpan (${allFindings.length} baris).`;
+                }
+                if (!silent) {
+                    showToast('Sync cloud terhambat jaringan/CORS. Menampilkan data lokal tersimpan.');
+                }
+            }
+        }
+
+        function manualSyncNow() {
+            isLocalExcelOverride = false;
+            syncFromGoogleSheets(false);
+        }
+
+        function startAutoSyncTimer() {
+            if (syncTimerId) {
+                clearInterval(syncTimerId);
+                syncTimerId = null;
+            }
+            const intervalMs = parseInt(localStorage.getItem(STORAGE_KEY_SYNC_INTERVAL) || '30000', 10);
+            const intervalSelect = document.getElementById('syncIntervalSelect');
+            if (intervalSelect) intervalSelect.value = String(intervalMs);
+
+            if (intervalMs > 0) {
+                syncTimerId = setInterval(() => {
+                    if (!isLocalExcelOverride) {
+                        syncFromGoogleSheets(true);
+                    }
+                }, intervalMs);
+            }
+        }
+
+        function openSyncModal() {
+            const modal = document.getElementById('syncModal');
+            const urlInput = document.getElementById('googleSheetCsvUrl');
+            const appsScriptInput = document.getElementById('googleAppsScriptUrl');
+            const openLink = document.getElementById('directCsvOpenLink');
+            const savedUrl = localStorage.getItem(STORAGE_KEY_SYNC_URL) || DEFAULT_GSHEET_CSV_URL;
+            const savedScriptUrl = localStorage.getItem(STORAGE_KEY_APPS_SCRIPT_URL) || '';
+            if (urlInput) urlInput.value = savedUrl;
+            if (appsScriptInput) appsScriptInput.value = savedScriptUrl;
+            if (openLink) openLink.href = savedUrl;
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeSyncModal() {
+            const modal = document.getElementById('syncModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function saveAndStartSync() {
+            const urlInput = document.getElementById('googleSheetCsvUrl');
+            const appsScriptInput = document.getElementById('googleAppsScriptUrl');
+            const intervalSelect = document.getElementById('syncIntervalSelect');
+            const openLink = document.getElementById('directCsvOpenLink');
+
+            const url = urlInput ? urlInput.value.trim() : DEFAULT_GSHEET_CSV_URL;
+            const scriptUrl = appsScriptInput ? appsScriptInput.value.trim() : '';
+            const interval = intervalSelect ? intervalSelect.value : '30000';
+
+            localStorage.setItem(STORAGE_KEY_SYNC_URL, url);
+            localStorage.setItem(STORAGE_KEY_APPS_SCRIPT_URL, scriptUrl);
+            localStorage.setItem(STORAGE_KEY_SYNC_INTERVAL, interval);
+            if (openLink) openLink.href = url;
+
+            isLocalExcelOverride = false;
+            closeSyncModal();
+            startAutoSyncTimer();
+            syncFromGoogleSheets(false);
+        }
+
+        async function pushUpdateToAppsScript(record) {
+            const scriptUrl = (localStorage.getItem(STORAGE_KEY_APPS_SCRIPT_URL) || '').trim();
+            if (!scriptUrl) return;
+            try {
+                await fetch(scriptUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'updateFinding',
+                        data: record
+                    })
+                });
+            } catch (err) {
+                console.warn('Gagal mengirim update ke Apps Script:', err);
+            }
+        }
+
+        function shareSummary() {
+            const total = allFindings.length;
+            const highCount = allFindings.filter(d => normalizeUrgency(d['Tingkat Urgency']) === 'High').length;
+            const wtCount = allFindings.filter(d => String(d.Status).toLowerCase().includes('waiting time')).length;
+            const wpCount = allFindings.filter(d => String(d.Status).toLowerCase().includes('waiting part')).length;
+
+            const text = [
+                `*LAPORAN PREDICTIVE MAINTENANCE & DAILY CHECK*`,
+                `Tanggal: ${new Date().toLocaleDateString('id-ID')}`,
+                `• Total Temuan: ${total} item`,
+                `• Urgency High: ${highCount} item`,
+                `• Waiting Time: ${wtCount} item | Waiting Part: ${wpCount} item`,
+                `• Prioritas Kritis: ${topRiskTarget.line} (${topRiskTarget.machine})`,
+                ``,
+                `Detail temuan aktif:`,
+                ...allFindings
+                    .filter(d => String(d.Status).toLowerCase() !== 'done')
+                    .slice(0, 8)
+                    .map((d, i) => `${i + 1}. [${d['Jalur operasioanal']} - ${d['Mesin / Op']}] ${d['Temuan Problem']} (${d['Tingkat Urgency']} | ${d.Status})`)
+            ].join('\n');
+
+            const tempInput = document.createElement('textarea');
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast('Ringkasan laporan berhasil disalin ke clipboard! Siap ditempel ke WhatsApp.');
+        }
+
+        // ============================================================================
+        // 5. FILTERING, KPI, PREDICTIVE RISK SCORING & TABLE RENDERING
+        // ============================================================================
+        function populateFilterDropdowns() {
+            const lineSelect = document.getElementById('filterLine');
+            const catSelect = document.getElementById('filterCategory');
+            if (!lineSelect || !catSelect) return;
+
+            const currentLine = lineSelect.value;
+            const currentCat = catSelect.value;
+
+            const uniqueLines = Array.from(new Set([
+                ...lineSuggestions,
+                ...allFindings.map(d => String(d['Jalur operasioanal'] || '').trim()).filter(Boolean)
+            ])).sort();
+
+            const uniqueCats = Array.from(new Set(
+                allFindings.map(d => String(d['Kategori Problem'] || '').trim()).filter(Boolean)
+            )).sort();
+
+            lineSelect.innerHTML = '<option value="ALL">Semua Jalur Operasional</option>' +
+                uniqueLines.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
+
+            catSelect.innerHTML = '<option value="ALL">Semua Kategori</option>' +
+                uniqueCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+
+            if (uniqueLines.includes(currentLine)) lineSelect.value = currentLine;
+            if (uniqueCats.includes(currentCat)) catSelect.value = currentCat;
+        }
+
+        function applyFilters() {
+            const lineVal = document.getElementById('filterLine').value;
+            const catVal = document.getElementById('filterCategory').value;
+            const urgVal = document.getElementById('filterUrgency').value;
+            const statusVal = document.getElementById('filterStatus').value;
+            const searchVal = document.getElementById('filterSearch').value.trim().toLowerCase();
+
+            filteredFindings = allFindings
+                .map((item, idx) => ({ ...item, _origIndex: idx }))
+                .filter(item => {
+                    if (lineVal !== 'ALL' && String(item['Jalur operasioanal']).trim() !== lineVal) return false;
+                    if (catVal !== 'ALL' && String(item['Kategori Problem']).trim() !== catVal) return false;
+                    if (urgVal !== 'ALL' && normalizeUrgency(item['Tingkat Urgency']) !== urgVal) return false;
+                    if (statusVal !== 'ALL' && String(item.Status).trim().toLowerCase() !== statusVal.toLowerCase()) return false;
+
+                    if (searchVal) {
+                        const haystack = [
+                            item['Jalur operasioanal'],
+                            item['Mesin / Op'],
+                            item['Temuan Problem'],
+                            item['Kategori Problem'],
+                            item['Man Power'],
+                            item.Countermeasure
+                        ].join(' ').toLowerCase();
+                        if (!haystack.includes(searchVal)) return false;
+                    }
+                    return true;
+                });
+
+            updateKpis();
+            updatePredictiveRiskMatrix();
+            renderCharts();
+            renderTable();
+        }
+
+        function resetFilters() {
+            document.getElementById('filterLine').value = 'ALL';
+            document.getElementById('filterCategory').value = 'ALL';
+            document.getElementById('filterUrgency').value = 'ALL';
+            document.getElementById('filterStatus').value = 'ALL';
+            document.getElementById('filterSearch').value = '';
+            applyFilters();
+        }
+
+        function filterByTopRisk() {
+            const lineSelect = document.getElementById('filterLine');
+            const searchInput = document.getElementById('filterSearch');
+            if (lineSelect && topRiskTarget.line) {
+                lineSelect.value = topRiskTarget.line;
+            }
+            if (searchInput && topRiskTarget.machine) {
+                searchInput.value = topRiskTarget.machine;
+            }
+            applyFilters();
+            const tableEl = document.getElementById('findingsTableBody');
+            if (tableEl) tableEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function updateKpis() {
+            const data = filteredFindings;
+            const total = data.length;
+            const highCount = data.filter(d => normalizeUrgency(d['Tingkat Urgency']) === 'High').length;
+            const wtCount = data.filter(d => String(d.Status).toLowerCase() === 'waiting time').length;
+            const wpCount = data.filter(d => String(d.Status).toLowerCase() === 'waiting part').length;
+            const doneCount = data.filter(d => String(d.Status).toLowerCase() === 'done').length;
+
+            document.getElementById('kpiTotal').textContent = total;
+            document.getElementById('kpiHigh').textContent = highCount;
+            document.getElementById('kpiHighPct').textContent = total > 0 ? `${((highCount / total) * 100).toFixed(1)}%` : '0%';
+            document.getElementById('kpiWaitingTime').textContent = wtCount;
+            document.getElementById('kpiWaitingPart').textContent = wpCount;
+            document.getElementById('kpiDonePct').textContent = total > 0 ? `${Math.round((doneCount / total) * 100)}%` : '0%';
+            document.getElementById('kpiDoneCount').textContent = `(${doneCount} / ${total} Done)`;
+        }
+
+        function updatePredictiveRiskMatrix() {
+            const grid = document.getElementById('machineHealthGrid');
+            if (!grid) return;
+
+            const machineMap = {};
+            allFindings.forEach(item => {
+                const line = String(item['Jalur operasioanal'] || '-').trim();
+                const op = String(item['Mesin / Op'] || '-').trim();
+                const key = `${line}|||${op.toUpperCase()}`;
+
+                if (!machineMap[key]) {
+                    machineMap[key] = {
+                        line,
+                        op,
+                        items: [],
+                        openItems: [],
+                        highCount: 0,
+                        medCount: 0,
+                        lowCount: 0,
+                        score: 0
+                    };
+                }
+
+                const entry = machineMap[key];
+                entry.items.push(item);
+                const isDone = String(item.Status).toLowerCase() === 'done';
+                if (!isDone) {
+                    entry.openItems.push(item);
+                    const urg = normalizeUrgency(item['Tingkat Urgency']);
+                    if (urg === 'High') {
+                        entry.highCount++;
+                        entry.score += 32;
+                    } else if (urg === 'Medium') {
+                        entry.medCount++;
+                        entry.score += 18;
+                    } else {
+                        entry.lowCount++;
+                        entry.score += 10;
+                    }
+                }
+            });
+
+            const machines = Object.values(machineMap)
+                .map(m => ({ ...m, score: Math.min(99, m.score) }))
+                .sort((a, b) => b.score - a.score || b.openItems.length - a.openItems.length);
+
+            if (machines.length > 0 && machines[0].score > 0) {
+                const top = machines[0];
+                topRiskTarget = { line: top.line, machine: top.op };
+                document.getElementById('topRiskTitle').textContent =
+                    `Mesin Kritis Terdeteksi: ${top.line} — ${top.op} (Risk Score: ${top.score}/100)`;
+                const problemsSummary = top.openItems.map(i => i['Temuan Problem']).slice(0, 4).join(', ');
+                document.getElementById('topRiskDesc').innerHTML =
+                    `Terdeteksi <strong class="text-rose-300">${top.openItems.length} anomali aktif</strong> pada <strong class="text-rose-300">${escapeHtml(top.line)} ${escapeHtml(top.op)}</strong> (${escapeHtml(problemsSummary)}). Segera jadwalkan window time perbaikan terpadu sebelum terjadi breakdown.`;
+            }
+
+            grid.innerHTML = machines.map(m => {
+                let borderClass = 'border-emerald-500/30';
+                let badgeBg = 'bg-emerald-500/15 text-emerald-400';
+                let statusLabel = 'NORMAL';
+                let barColor = 'bg-emerald-500';
+
+                if (m.score >= 70) {
+                    borderClass = 'border-rose-500/50';
+                    badgeBg = 'bg-rose-500/20 text-rose-400';
+                    statusLabel = 'CRITICAL';
+                    barColor = 'bg-rose-500';
+                } else if (m.score >= 30) {
+                    borderClass = 'border-amber-500/40';
+                    badgeBg = 'bg-amber-500/20 text-amber-400';
+                    statusLabel = 'WARNING';
+                    barColor = 'bg-amber-500';
+                }
+
+                return `
+                    <div onclick="quickFilterMachine('${escapeHtml(m.line)}', '${escapeHtml(m.op)}')"
+                         class="cursor-pointer bg-slate-900 hover:bg-slate-850 border ${borderClass} rounded-2xl p-4 transition shadow-md flex flex-col justify-between gap-3">
+                        <div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-mono font-bold text-cyan-400">${escapeHtml(m.line)}</span>
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${badgeBg}">${statusLabel}</span>
+                            </div>
+                            <h4 class="text-sm font-extrabold text-white mt-0.5">${escapeHtml(m.op)}</h4>
+                            <p class="text-[11px] text-slate-400 mt-1 line-clamp-2">
+                                ${m.openItems.length > 0 ? escapeHtml(m.openItems.map(i => i['Temuan Problem']).join(' • ')) : 'Semua temuan telah selesai (Done)'}
+                            </p>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between text-[11px] mb-1">
+                                <span class="text-slate-400">${m.openItems.length} temuan aktif</span>
+                                <span class="font-mono font-bold text-slate-200">Risk: ${m.score}%</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                <div class="h-full ${barColor} rounded-full" style="width: ${Math.max(8, m.score)}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function quickFilterMachine(line, op) {
+            document.getElementById('filterLine').value = line;
+            document.getElementById('filterSearch').value = op;
+            applyFilters();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('findingsTableBody');
+            const countBadge = document.getElementById('tableCountBadge');
+            if (!tbody) return;
+
+            if (countBadge) {
+                countBadge.textContent = `Menampilkan ${filteredFindings.length} dari ${allFindings.length} data`;
+            }
+
+            if (filteredFindings.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" class="py-10 text-center text-slate-400">
+                            Tidak ada temuan yang cocok dengan filter saat ini.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = filteredFindings.map(item => {
+                const urg = normalizeUrgency(item['Tingkat Urgency']);
+                let urgBadge = 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+                if (urg === 'High') urgBadge = 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+                else if (urg === 'Medium') urgBadge = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+
+                const part = String(item['Ketersediaan Part'] || '-');
+                let partColor = 'text-slate-400';
+                if (part.toLowerCase() === 'ready') partColor = 'text-emerald-400 font-semibold';
+                else if (part.toLowerCase() === 'not ready') partColor = 'text-rose-400 font-semibold';
+
+                const status = String(item.Status || '-');
+                let statusBadge = 'bg-slate-800 text-slate-300 border-slate-700';
+                if (status.toLowerCase() === 'waiting time') statusBadge = 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+                else if (status.toLowerCase() === 'waiting part') statusBadge = 'bg-purple-500/15 text-purple-300 border-purple-500/30';
+                else if (status.toLowerCase() === 'info atasan') statusBadge = 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+                else if (status.toLowerCase() === 'done') statusBadge = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+
+                const photoVal = String(item['Silahkan upload foto actual problem'] || '').trim();
+                let photoHtml = '';
+                if (photoVal) {
+                    if (photoVal.startsWith('http://') || photoVal.startsWith('https://')) {
+                        photoHtml = `<a href="${escapeHtml(photoVal)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] text-cyan-400 hover:underline mt-1">Lihat Foto Aktual &nearr;</a>`;
+                    } else {
+                        photoHtml = `<span class="block text-[11px] text-slate-400 font-mono mt-1 truncate max-w-[180px]" title="${escapeHtml(photoVal)}">📷 ${escapeHtml(photoVal)}</span>`;
+                    }
+                }
+
+                const cmText = String(item.Countermeasure || '').trim();
+
+                return `
+                    <tr class="hover:bg-slate-850/70 transition">
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <div class="font-mono font-bold text-slate-200">${escapeHtml(item['Tanggal daily check'] || '-')}</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(item['Man Power'] || '-')}</div>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 font-mono font-bold text-cyan-300">${escapeHtml(item['Jalur operasioanal'])}</span>
+                            <div class="font-bold text-white mt-1">${escapeHtml(item['Mesin / Op'])}</div>
+                        </td>
+                        <td class="py-3.5 px-4 max-w-xs">
+                            <span class="text-[11px] font-semibold text-slate-400">${escapeHtml(item['Kategori Problem'])}</span>
+                            <p class="text-slate-100 font-medium mt-0.5 leading-snug">${escapeHtml(item['Temuan Problem'])}</p>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${urgBadge}">${urg}</span>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap ${partColor}">
+                            ${escapeHtml(part)}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${statusBadge}">${escapeHtml(status)}</span>
+                        </td>
+                        <td class="py-3.5 px-4 max-w-xs">
+                            ${cmText
+                                ? `<p class="text-emerald-300 font-medium leading-snug">${escapeHtml(cmText)}</p>`
+                                : `<span class="text-slate-500 italic">Belum ada countermeasure</span>`
+                            }
+                            ${photoHtml}
+                        </td>
+                        <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                            <button onclick="openEditFindingModal(${item._origIndex})" class="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 font-semibold transition">
+                                Update
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ============================================================================
+        // 6. CHARTS RENDERING (CHART.JS)
+        // ============================================================================
+        function renderCharts() {
+            const data = filteredFindings;
+            const textColor = '#94a3b8';
+            const gridColor = 'rgba(51, 65, 85, 0.45)';
+
+            // 1. Stacked Bar: Jalur Operasional vs Urgency
+            const lines = Array.from(new Set(data.map(d => d['Jalur operasioanal']))).sort();
+            const highByLine = lines.map(l => data.filter(d => d['Jalur operasioanal'] === l && normalizeUrgency(d['Tingkat Urgency']) === 'High').length);
+            const medByLine = lines.map(l => data.filter(d => d['Jalur operasioanal'] === l && normalizeUrgency(d['Tingkat Urgency']) === 'Medium').length);
+            const lowByLine = lines.map(l => data.filter(d => d['Jalur operasioanal'] === l && normalizeUrgency(d['Tingkat Urgency']) === 'Low').length);
+
+            if (chartLineUrgencyInstance) chartLineUrgencyInstance.destroy();
+            const ctx1 = document.getElementById('chartLineUrgency').getContext('2d');
+            chartLineUrgencyInstance = new Chart(ctx1, {
+                type: 'bar',
+                data: {
+                    labels: lines,
+                    datasets: [
+                        { label: 'High', data: highByLine, backgroundColor: '#f43f5e', borderRadius: 4 },
+                        { label: 'Medium', data: medByLine, backgroundColor: '#f59e0b', borderRadius: 4 },
+                        { label: 'Low', data: lowByLine, backgroundColor: '#06b6d4', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    onClick: (_, elements) => {
+                        if (elements.length > 0) {
+                            const clickedLine = lines[elements[0].index];
+                            const lineSelect = document.getElementById('filterLine');
+                            lineSelect.value = lineSelect.value === clickedLine ? 'ALL' : clickedLine;
+                            applyFilters();
+                        }
+                    },
+                    plugins: {
+                        legend: { labels: { color: textColor, font: { size: 11 } } }
+                    },
+                    scales: {
+                        x: { stacked: true, ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
+                        y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor } }
+                    }
+                }
+            });
+
+            // 2. Doughnut: Kategori Problem
+            const catCounts = {};
+            data.forEach(d => {
+                const c = d['Kategori Problem'] || 'Lainnya';
+                catCounts[c] = (catCounts[c] || 0) + 1;
+            });
+            const catLabels = Object.keys(catCounts);
+            const catValues = Object.values(catCounts);
+            const palette = ['#22d3ee', '#f43f5e', '#f59e0b', '#a855f7', '#10b981', '#3b82f6'];
+
+            if (chartCategoryInstance) chartCategoryInstance.destroy();
+            const ctx2 = document.getElementById('chartCategory').getContext('2d');
+            chartCategoryInstance = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: catLabels,
+                    datasets: [{
+                        data: catValues,
+                        backgroundColor: catLabels.map((_, i) => palette[i % palette.length]),
+                        borderColor: '#0f172a',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '62%',
+                    plugins: {
+                        legend: { position: 'right', labels: { color: textColor, font: { size: 11 }, boxWidth: 12 } }
+                    }
+                }
+            });
+
+            // 3. Trend Combo: Daily Count + Cumulative Open
+            const dateMap = {};
+            data.forEach(d => {
+                const dt = d['Tanggal daily check'] || 'Unknown';
+                dateMap[dt] = (dateMap[dt] || 0) + 1;
+            });
+            const sortedDates = Object.keys(dateMap).sort();
+            const dailyCounts = sortedDates.map(dt => dateMap[dt]);
+            let running = 0;
+            const cumulativeCounts = dailyCounts.map(cnt => {
+                running += cnt;
+                return running;
+            });
+
+            if (chartTimelineInstance) chartTimelineInstance.destroy();
+            const ctx3 = document.getElementById('chartTimeline').getContext('2d');
+            chartTimelineInstance = new Chart(ctx3, {
+                data: {
+                    labels: sortedDates,
+                    datasets: [
+                        {
+                            type: 'bar',
+                            label: 'Temuan Harian',
+                            data: dailyCounts,
+                            backgroundColor: 'rgba(34, 211, 238, 0.7)',
+                            borderRadius: 6
+                        },
+                        {
+                            type: 'line',
+                            label: 'Akumulasi Temuan',
+                            data: cumulativeCounts,
+                            borderColor: '#f59e0b',
+                            backgroundColor: '#f59e0b',
+                            tension: 0.3,
+                            borderWidth: 2.5,
+                            pointRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: textColor, font: { size: 11 } } }
+                    },
+                    scales: {
+                        x: { ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } },
+                        y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor } }
+                    }
+                }
+            });
+
+            // 4. Grouped Horizontal Bar: Status vs Ketersediaan Part
+            const statuses = ['Waiting time', 'Waiting Part', 'Info atasan', 'Done'];
+            const readyCounts = statuses.map(s => data.filter(d => String(d.Status).toLowerCase() === s.toLowerCase() && String(d['Ketersediaan Part']).toLowerCase() === 'ready').length);
+            const notReadyCounts = statuses.map(s => data.filter(d => String(d.Status).toLowerCase() === s.toLowerCase() && String(d['Ketersediaan Part']).toLowerCase() === 'not ready').length);
+            const unknownPartCounts = statuses.map(s => data.filter(d => {
+                const p = String(d['Ketersediaan Part']).toLowerCase();
+                return String(d.Status).toLowerCase() === s.toLowerCase() && p !== 'ready' && p !== 'not ready';
+            }).length);
+
+            if (chartStatusPartInstance) chartStatusPartInstance.destroy();
+            const ctx4 = document.getElementById('chartStatusPart').getContext('2d');
+            chartStatusPartInstance = new Chart(ctx4, {
+                type: 'bar',
+                data: {
+                    labels: statuses,
+                    datasets: [
+                        { label: 'Part Ready', data: readyCounts, backgroundColor: '#10b981', borderRadius: 4 },
+                        { label: 'Part Not Ready', data: notReadyCounts, backgroundColor: '#f43f5e', borderRadius: 4 },
+                        { label: 'Tidak tau / -', data: unknownPartCounts, backgroundColor: '#64748b', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: textColor, font: { size: 11 } } }
+                    },
+                    scales: {
+                        x: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor } },
+                        y: { stacked: true, ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        // ============================================================================
+        // 7. FINDING MODAL (CREATE / UPDATE) & TOAST
+        // ============================================================================
+        function openEditFindingModal(origIndex) {
+            const item = allFindings[origIndex];
+            if (!item) return;
+
+            document.getElementById('modalTitle').textContent = `Update Temuan — ${item['Jalur operasioanal']} (${item['Mesin / Op']})`;
+            document.getElementById('editIndex').value = String(origIndex);
+            document.getElementById('formDate').value = formatExcelDate(item['Tanggal daily check']) || new Date().toISOString().slice(0, 10);
+            document.getElementById('formManPower').value = item['Man Power'] || '';
+            document.getElementById('formLine').value = item['Jalur operasioanal'] || '';
+            document.getElementById('formMachine').value = item['Mesin / Op'] || '';
+            document.getElementById('formCategory').value = item['Kategori Problem'] || 'Mechanical';
+            document.getElementById('formUrgency').value = normalizeUrgency(item['Tingkat Urgency']);
+            document.getElementById('formProblem').value = item['Temuan Problem'] || '';
+            document.getElementById('formPart').value = item['Ketersediaan Part'] || '-';
+            document.getElementById('formStatus').value = item.Status || 'Waiting time';
+            document.getElementById('formCountermeasure').value = item.Countermeasure || '';
+
+            document.getElementById('findingModal').classList.remove('hidden');
+        }
+
+        function closeFindingModal() {
+            document.getElementById('findingModal').classList.add('hidden');
+        }
+
+        function saveFinding(e) {
+            e.preventDefault();
+            const idx = parseInt(document.getElementById('editIndex').value, 10);
+
+            const updatedRecord = {
+                Timestamp: idx >= 0 && allFindings[idx] ? allFindings[idx].Timestamp : new Date().toISOString().replace('T', ' ').slice(0, 19),
+                "Man Power": document.getElementById('formManPower').value.trim().toUpperCase(),
+                "Tanggal daily check": document.getElementById('formDate').value,
+                "Jalur operasioanal": document.getElementById('formLine').value.trim().toUpperCase(),
+                "Kategori Problem": document.getElementById('formCategory').value,
+                "Temuan Problem": document.getElementById('formProblem').value.trim(),
+                "Tingkat Urgency": normalizeUrgency(document.getElementById('formUrgency').value),
+                "Mesin / Op": document.getElementById('formMachine').value.trim(),
+                "Ketersediaan Part": document.getElementById('formPart').value,
+                Status: document.getElementById('formStatus').value,
+                "Silahkan upload foto actual problem": idx >= 0 && allFindings[idx] ? (allFindings[idx]['Silahkan upload foto actual problem'] || '') : '',
+                "Apakah sudah terisi dengan benar ?": "Ya, Sudah",
+                Countermeasure: document.getElementById('formCountermeasure').value.trim()
+            };
+
+            if (idx >= 0 && allFindings[idx]) {
+                allFindings[idx] = updatedRecord;
+                pushUpdateToAppsScript(updatedRecord);
+                showToast('Data temuan & countermeasure berhasil diperbarui!');
+            } else {
+                allFindings.unshift(updatedRecord);
+                pushUpdateToAppsScript(updatedRecord);
+                showToast('Temuan baru berhasil ditambahkan!');
+            }
+
+            saveDataToStorage();
+            closeFindingModal();
+            refreshDashboard();
+        }
+
+        let toastTimeout = null;
+        function showToast(msg) {
+            const banner = document.getElementById('toastBanner');
+            const text = document.getElementById('toastMessage');
+            if (!banner || !text) return;
+            text.textContent = msg;
+            banner.classList.remove('hidden');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 4000);
+        }
+
+        function refreshDashboard() {
+            populateFilterDropdowns();
+            applyFilters();
+        }
+
+        // ============================================================================
+        // 8. BOOTSTRAP APPLICATION ON LOAD
+        // ============================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            renderLineSuggestionsUI();
+            setupPwaSupport();
+            loadInitialData();
+            refreshDashboard();
+            startAutoSyncTimer();
+            syncFromGoogleSheets(true);
+        });
+    </script>
+</body>
+</html>
